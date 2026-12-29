@@ -1,4 +1,4 @@
-"""Ngân hàng 60 câu hỏi Toán Tiểu học (chuyển 1:1 từ src/data/questions.ts và src/types/math.ts)."""
+"""Ngân hàng 60 câu hỏi Toán Tiểu học (5 chủ đề × 12 câu)."""
 
 MATH_TOPICS = [
     {

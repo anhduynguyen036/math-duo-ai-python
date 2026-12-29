@@ -16,7 +16,7 @@ GOI_Y_NHANH = [
     "Thêm gợi ý",
 ]
 
-# Bảng 5 màu tươi vui cho 5 chủ đề Toán (khớp 1:1 với bản Next.js gốc)
+# Bảng 5 màu tươi vui cho 5 chủ đề Toán
 MAU_CHU_DE = {
     "addition":       {"nen": "#D1FAE5", "dam": "#10B981", "chu": "#047857", "ky_hieu": "+"},
     "subtraction":    {"nen": "#E0F2FE", "dam": "#0EA5E9", "chu": "#0369A1", "ky_hieu": "−"},
@@ -31,7 +31,7 @@ MAU_DO_KHO = {
     "hard":   {"nen": "#FFE4E6", "chu": "#BE123C"},
 }
 
-# Logo rô-bốt mini từ bản Next.js gốc (Navbar.tsx)
+# Logo rô-bốt mini trên thanh Navbar
 LOGO_ROBOT_SVG = (
     '<svg viewBox="0 0 48 48" width="38" height="38" style="flex-shrink:0;">'
     '<path d="M24 7v8" stroke="#4f46e5" stroke-width="4"/>'
@@ -44,7 +44,7 @@ LOGO_ROBOT_SVG = (
     '</svg>'
 )
 
-# Hình gia sư rô-bốt vũ trụ SpaceTutor từ bản Next.js gốc (page.tsx)
+# Hình gia sư rô-bốt vũ trụ SpaceTutor trên banner Trang chủ
 SPACE_TUTOR_SVG = (
     '<svg viewBox="0 0 480 260" style="width:100%; max-width:340px; height:auto; flex-shrink:0;">'
     '<defs>'
@@ -238,7 +238,7 @@ def ve_navbar():
 
 # MÀN HÌNH 1: TRANG CHỦ
 def ve_trang_chu():
-    # Banner tím xanh kèm chú rô-bốt SpaceTutor giống bản gốc
+    # Banner tím xanh kèm chú rô-bốt SpaceTutor
     ve_html(f"""
     <div style="background:linear-gradient(135deg, #4338CA 0%, #4F46E5 50%, #7C3AED 100%);
                 color:#FFFFFF; padding:24px 32px; border-radius:26px; margin-bottom:24px;

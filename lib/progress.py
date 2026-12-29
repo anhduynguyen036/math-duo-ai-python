@@ -1,4 +1,4 @@
-# Lưu và đọc lịch sử làm bài bằng file JSON (thay cho localStorage của trình duyệt)
+# Lưu và đọc lịch sử làm bài bằng file JSON trên máy
 import json
 import random
 import time

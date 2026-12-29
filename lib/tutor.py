@@ -67,7 +67,7 @@ def find_correct_answer(question_id="", question_text=""):
 
 
 def ask_ai_tutor(question, hints=None, student_answer="", messages=None, question_id=""):
-    """Hàm chính xử lý 1 lượt chat (tương đương POST /api/chat ở bản Next.js)."""
+    """Hàm chính xử lý 1 lượt chat với gia sư AI Socratic."""
     de_bai = question.strip()
     ds_hints = hints if hints else []
     dap_an_hs = student_answer.strip()
