@@ -1,0 +1,13 @@
+# Tuyệt đối không đưa API key / bí mật lên GitHub
+.env
+.env.*
+!.env.example
+
+# File cache và môi trường ảo Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Dữ liệu tiến độ chạy thử ở máy cá nhân
+data/progress.json
