@@ -1,1 +1,1 @@
-# Package logic lõi (NLP, tiến độ, gia sư AI) của MathDuo AI (Python)
+# MathDuo AI core logic package (NLP, progress tracking, AI tutor)

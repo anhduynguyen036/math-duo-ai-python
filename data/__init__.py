@@ -1,1 +1,1 @@
-# Package dữ liệu câu hỏi MathDuo AI (Python)
+# MathDuo AI question bank package

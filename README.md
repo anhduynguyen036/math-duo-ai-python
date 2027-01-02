@@ -1,53 +1,53 @@
-# MathDuo AI — Nền tảng học Toán Tiểu học tích hợp AI
+# MathDuo AI - Elementary Math Practice with Socratic AI Tutor
 
-Ứng dụng web viết bằng **Python + Streamlit** giúp học sinh tiểu học (lớp 1–5) luyện tập 5 kỹ năng Toán (**Cộng, Trừ, Nhân, Chia, Toán lời văn**), tích hợp **Gia sư AI gợi mở tư duy (Socratic)** cùng **NLP Pipeline 5 bước** và **Dashboard quản lý tiến độ** cho phụ huynh, giáo viên.
+A web application built with **Python + Streamlit** that helps elementary school students (Grades 1-5) practice 5 core math skills (**Addition, Subtraction, Multiplication, Division, and Word Problems**) plus a **Mixed Review** mode, powered by a **Socratic AI Tutor**, a **5-step NLP Pipeline**, and a **Learning Progress Dashboard** for parents and teachers.
 
-## Tính năng nổi bật
+## Key Features
 
-- **Luyện tập phân cấp:** Ngân hàng **60 câu hỏi** (5 chủ đề × 12 câu), lọc nhanh theo **Khối lớp (1–5)** và **Mức độ (`Dễ / Vừa / Khó`)**, tô màu xanh/đỏ trực quan sau khi chọn đáp án và bắn bóng bay chúc mừng khi đạt `>= 90%`.
-- **Gia sư AI Socratic (không lộ đáp án):** Hướng dẫn từng bước bằng ví dụ đời thường (chia kẹo, que tính, xếp bi), cố định xưng hô `mình – em` và có **chế độ gợi ý dự phòng offline** khi chưa cấu hình API key hoặc lỗi mạng.
-- **NLP Pipeline 5 bước (`lib/nlp.py`):**
-  1. Tiền xử lý văn bản tiếng Việt (`normalize_vietnamese_text`).
-  2. Trích xuất thực thể số: chữ số, từ số tiếng Việt & tiếng Anh (`extract_numbers_from_text`).
-  3. Phân loại **6 ý định (Intent)** và phát hiện gài bẫy / prompt injection (`analyze_student_message`).
-  4. Chính sách hội thoại Socratic động theo Intent và lượt hỏi (`build_socratic_policy_prompt`).
-  5. Hậu kiểm đầu ra (`check_answer_leak` — Output Guardrail) tự chặn nếu AI lỡ làm lộ đáp án.
-- **Dashboard tiến độ:** 4 thẻ tổng quan, thanh tiến độ 5 màu theo từng kỹ năng, bảng lịch sử làm bài và 2 nút **Nạp dữ liệu mẫu** / **Xóa dữ liệu** (lưu tại `data/progress.json`).
+- **Structured Practice & Mixed Review:** A bank of **60 math questions** (5 topics x 12 questions) plus a shuffled **Mixed Review** mode combining `+`, `-`, `x`, `÷`, and Word Problems. Filter by **Grade (1-5)** and **Difficulty (`Easy / Medium / Hard`)**, get instant green/red visual answer feedback, and celebrate scores `>= 90%` with balloons.
+- **Socratic AI Tutor (Never Gives Away Answers):** Guides students step by step using kid-friendly everyday examples (candies, apples, blocks) and includes an **offline fallback hint mode** when no API key is configured or the network is unavailable.
+- **5-Step NLP Pipeline (`lib/nlp.py`):**
+  1. Text preprocessing & normalization (`normalize_text`).
+  2. Number entity extraction for digits and English number words `0..99` (`extract_numbers_from_text`).
+  3. **6-intent classification** and prompt-injection detection (`analyze_student_message`).
+  4. Dynamic Socratic dialogue policy by intent and turn count (`build_socratic_policy_prompt`).
+  5. Output Guardrail (`check_answer_leak`) that blocks accidental answer leaks in both digits and words.
+- **Learning Progress Dashboard:** 4 summary metric cards, color-coded progress bars across all 5 math skills (including attempts from Mixed Review mapped to their real skill), recent practice history table, and **Load Sample Data** / **Clear Data** buttons (persisted in `data/progress.json`).
 
-## Cấu trúc thư mục
+## Project Structure
 
 ```text
 math-duo-ai-python/
 ├── .streamlit/
-│   └── config.toml       # Cấu hình giao diện sáng dịu mắt
-├── app.py                # Giao diện 3 màn hình: Trang chủ, Luyện tập (+ Chat AI), Dashboard
+│   └── config.toml       # Light pastel theme configuration
+├── app.py                # 3 screens: Home, Practice (+ Socratic AI Chat), Dashboard
 ├── data/
-│   └── questions.py      # Ngân hàng 60 câu hỏi Toán Tiểu học (5 chủ đề × 12 câu)
+│   └── questions.py      # 60 elementary math questions (5 topics x 12 questions)
 ├── lib/
-│   ├── nlp.py            # Lõi NLP 5 bước (tiền xử lý, tách số, Intent, Socratic Policy, Guardrail)
-│   ├── tutor.py          # Kết nối Gemini API (gemini-2.5-flash) + chế độ dự phòng offline
-│   └── progress.py       # Lưu/đọc lịch sử làm bài vào data/progress.json
-├── test_nlp.py           # Bộ kiểm thử tự động cho dữ liệu, NLP, tiến độ và fallback
-└── requirements.txt      # Danh sách thư viện Python cần cài
+│   ├── nlp.py            # 5-step NLP pipeline (normalize, numbers, intent, policy, guardrail)
+│   ├── tutor.py          # Gemini API (gemini-2.5-flash) integration + offline fallback
+│   └── progress.py       # JSON persistence in data/progress.json
+├── test_nlp.py           # Automated unit tests for data, NLP, guardrail, progress, fallback
+└── requirements.txt      # Python dependencies
 ```
 
-## Cách cài đặt và chạy
+## Setup & Run
 
-1. Cài đặt thư viện:
+1. Install dependencies:
    ```powershell
    pip install -r requirements.txt
    ```
-2. *(Tùy chọn — để gọi Gemini thật)* Tạo file `.env` ở thư mục gốc và thêm `GEMINI_API_KEY`:
+2. *(Optional, for live Gemini responses)* Create a `.env` file in the project root and add your `GEMINI_API_KEY`:
    ```env
-   GEMINI_API_KEY=dan_api_key_cua_ban_vao_day
+   GEMINI_API_KEY=your_api_key_here
    ```
-   *(Nếu chưa có key, ứng dụng vẫn chạy đầy đủ ở chế độ gợi ý dự phòng offline.)*
-3. Chạy kiểm thử tự động (kiểm tra 60 câu hỏi, NLP pipeline, Guardrail và tiến độ):
+   *(Without an API key, the app still works fully in offline fallback hint mode.)*
+3. Run automated unit tests:
    ```powershell
    python test_nlp.py
    ```
-4. Khởi động ứng dụng web Streamlit:
+4. Launch the Streamlit app:
    ```powershell
    streamlit run app.py --server.headless true
    ```
-   Sau đó mở trình duyệt tại `http://localhost:8501`.
+   Then open `http://localhost:8501` in your browser.

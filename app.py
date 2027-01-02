@@ -1,7 +1,8 @@
-# Giao diện web MathDuo AI bằng Python + Streamlit (gồm 3 màn hình: Trang chủ, Luyện tập, Dashboard)
-# Cách chạy an toàn (không tự mở Edge): streamlit run app.py --server.headless true
+# MathDuo AI Web App built with Python + Streamlit (Home, Practice + AI Tutor, Dashboard)
+# Recommended launch command: streamlit run app.py --server.headless true
 from datetime import datetime
 import html
+import random
 import streamlit as st
 
 from data.questions import ALL_QUESTIONS, DIFFICULTY_LABELS, MATH_TOPICS, TOPIC_LABELS
@@ -9,29 +10,30 @@ from lib.nlp import get_intent_label
 from lib.progress import clear_progress, get_progress, get_topic_stats, save_attempt, seed_demo_progress
 from lib.tutor import ask_ai_tutor, format_plain_math
 
-NHAN_DAP_AN = ["A", "B", "C", "D"]
-GOI_Y_NHANH = [
-    "Chưa hiểu bước đầu",
-    "Ví dụ chia kẹo",
-    "Thêm gợi ý",
+OPTION_LABELS = ["A", "B", "C", "D"]
+QUICK_PROMPTS = [
+    "Explain the first step",
+    "Give me a candy example",
+    "Give me another hint",
 ]
 
-# Bảng 5 màu tươi vui cho 5 chủ đề Toán
-MAU_CHU_DE = {
-    "addition":       {"nen": "#D1FAE5", "dam": "#10B981", "chu": "#047857", "ky_hieu": "+"},
-    "subtraction":    {"nen": "#E0F2FE", "dam": "#0EA5E9", "chu": "#0369A1", "ky_hieu": "−"},
-    "multiplication": {"nen": "#EDE9FE", "dam": "#8B5CF6", "chu": "#6D28D9", "ky_hieu": "×"},
-    "division":       {"nen": "#FEF3C7", "dam": "#F59E0B", "chu": "#B45309", "ky_hieu": "÷"},
-    "word_problem":   {"nen": "#FFE4E6", "dam": "#F43F5E", "chu": "#BE123C", "ky_hieu": "📖"},
+# Color palette for the 5 math topics + Mixed Review
+TOPIC_COLORS = {
+    "addition":       {"bg": "#D1FAE5", "solid": "#10B981", "text": "#047857", "symbol": "+"},
+    "subtraction":    {"bg": "#E0F2FE", "solid": "#0EA5E9", "text": "#0369A1", "symbol": "−"},
+    "multiplication": {"bg": "#EDE9FE", "solid": "#8B5CF6", "text": "#6D28D9", "symbol": "x"},
+    "division":       {"bg": "#FEF3C7", "solid": "#F59E0B", "text": "#B45309", "symbol": "÷"},
+    "word_problem":   {"bg": "#FFE4E6", "solid": "#F43F5E", "text": "#BE123C", "symbol": "📖"},
+    "mixed":          {"bg": "#E0E7FF", "solid": "#6366F1", "text": "#3730A3", "symbol": "🎯"},
 }
 
-MAU_DO_KHO = {
-    "easy":   {"nen": "#DCFCE7", "chu": "#15803D"},
-    "medium": {"nen": "#FEF3C7", "chu": "#B45309"},
-    "hard":   {"nen": "#FFE4E6", "chu": "#BE123C"},
+DIFFICULTY_COLORS = {
+    "easy":   {"bg": "#DCFCE7", "text": "#15803D"},
+    "medium": {"bg": "#FEF3C7", "text": "#B45309"},
+    "hard":   {"bg": "#FFE4E6", "text": "#BE123C"},
 }
 
-# Logo rô-bốt mini trên thanh Navbar
+# Mini robot logo for the top Navbar
 LOGO_ROBOT_SVG = (
     '<svg viewBox="0 0 48 48" width="38" height="38" style="flex-shrink:0;">'
     '<path d="M24 7v8" stroke="#4f46e5" stroke-width="4"/>'
@@ -44,7 +46,7 @@ LOGO_ROBOT_SVG = (
     '</svg>'
 )
 
-# Hình gia sư rô-bốt vũ trụ SpaceTutor trên banner Trang chủ
+# SpaceTutor robot illustration for the Home banner
 SPACE_TUTOR_SVG = (
     '<svg viewBox="0 0 480 260" style="width:100%; max-width:340px; height:auto; flex-shrink:0;">'
     '<defs>'
@@ -82,15 +84,15 @@ SPACE_TUTOR_SVG = (
 )
 
 
-def ve_html(snippet):
-    """Hàm phụ: gộp HTML thành 1 dòng sạch để Markdown không bao giờ hiểu nhầm </div> thành khung code."""
-    sach = "".join(dong.strip() for dong in snippet.splitlines())
-    st.markdown(sach, unsafe_allow_html=True)
+def render_html(snippet):
+    """Join HTML lines cleanly so Markdown never renders indented closing tags as code blocks."""
+    clean = "".join(line.strip() for line in snippet.splitlines())
+    st.markdown(clean, unsafe_allow_html=True)
 
 
-def ap_dung_nen_vui_tuoi():
-    """Tạo nền pastel chấm bi nhẹ kiểu vở học sinh và bo góc mềm cho nút bấm."""
-    ve_html("""
+def apply_playful_theme():
+    """Apply a soft pastel dotted-notebook background and rounded card styling."""
+    render_html("""
     <style>
     .stApp {
         background-color: #f5f7ff;
@@ -110,94 +112,117 @@ def ap_dung_nen_vui_tuoi():
     """)
 
 
-def khoi_tao_bien():
-    """Khởi tạo các biến nhớ của trang web (chạy 1 lần khi mới mở)."""
-    mac_dinh = {
+def get_topic_display_name(topic):
+    if topic == "mixed":
+        return "Mixed Review"
+    return TOPIC_LABELS.get(topic, topic)
+
+
+def build_question_list(topic, difficulty, grade="all"):
+    """Filter questions by topic (or all 5 topics for Mixed Review), difficulty, and grade."""
+    filtered = [
+        q for q in ALL_QUESTIONS
+        if (topic == "mixed" or q["topic"] == topic)
+        and (difficulty == "all" or q["difficulty"] == difficulty)
+        and (grade == "all" or q["grade"] == grade)
+    ]
+    if topic == "mixed":
+        random.shuffle(filtered)
+    return filtered
+
+
+def init_state():
+    """Initialize Streamlit session state variables once on startup."""
+    defaults = {
         "page": "home",
         "topic": "addition",
         "difficulty": "easy",
         "grade": "all",
+        "question_ids": [],
         "index": 0,
         "selected_answer": None,
         "correct_count": 0,
         "is_finished": False,
-        "da_ban_bong_bay": False,
+        "balloons_shown": False,
         "chat_qid": None,
         "chat_messages": [],
-        "cho_ai_tra_loi": False,
+        "waiting_for_ai": False,
     }
-    for key, val in mac_dinh.items():
+    for key, val in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = val
 
 
-def bat_dau_luyen_tap(topic, difficulty, grade="all"):
-    """Đặt lại điểm và câu hỏi về từ đầu khi đổi chủ đề / độ khó / khối lớp / bấm Làm lại."""
+def start_practice(topic, difficulty, grade="all"):
+    """Reset quiz state and build a fresh question order when starting or changing filters."""
+    questions = build_question_list(topic, difficulty, grade)
     st.session_state.topic = topic
     st.session_state.difficulty = difficulty
     st.session_state.grade = grade
+    st.session_state.question_ids = [q["id"] for q in questions]
     st.session_state.index = 0
     st.session_state.selected_answer = None
     st.session_state.correct_count = 0
     st.session_state.is_finished = False
-    st.session_state.da_ban_bong_bay = False
+    st.session_state.balloons_shown = False
     st.session_state.chat_qid = None
     st.session_state.chat_messages = []
-    st.session_state.cho_ai_tra_loi = False
+    st.session_state.waiting_for_ai = False
 
 
-def tao_loi_chao(de_bai):
+def create_greeting(problem_text):
     return {
         "role": "assistant",
         "text": (
-            f'Chào em! Mình là gia sư AI. Mình sẽ không bật mí đáp án đâu mà sẽ cùng em giải từng bước nhé!\n'
-            f'"{de_bai}"\nEm đang vướng ở chỗ nào nào?'
+            f'Hi there! I am your AI math tutor. I will not give away the final answer, '
+            f'but we will solve it together step by step!\n'
+            f'"{problem_text}"\nWhich part would you like help with?'
         ),
         "isFallback": False,
         "nlp": None,
     }
 
 
-def ve_bong_bong_chat(msg):
-    """Vẽ 1 bong bóng chat: học sinh bên PHẢI (xanh), gia sư AI bên TRÁI (trắng)."""
-    van_ban = format_plain_math(msg["text"]) if msg["role"] == "assistant" else msg["text"]
-    noi_dung = html.escape(van_ban).replace("\n", "<br>")
+def render_chat_bubble(msg):
+    """Render one chat bubble: student on the RIGHT (indigo), AI tutor on the LEFT (white)."""
+    text = format_plain_math(msg["text"]) if msg["role"] == "assistant" else msg["text"]
+    safe_text = html.escape(text).replace("\n", "<br>")
 
     if msg["role"] == "user":
-        ve_html(f"""
+        render_html(f"""
         <div style="display:flex; justify-content:flex-end; margin:8px 0;">
             <div style="max-width:80%; background:linear-gradient(135deg,#4F46E5,#6366F1); color:#FFFFFF;
                         padding:10px 14px; border-radius:16px 16px 4px 16px;
                         font-size:14px; line-height:1.5; box-shadow:0 2px 6px rgba(79,70,229,0.22);">
-                {noi_dung}
+                {safe_text}
             </div>
         </div>
         """)
         return
 
-    nhan_phu = ""
+    extra_html = ""
     nlp = msg.get("nlp")
     if msg.get("isFallback") and not (nlp and nlp.get("leakBlocked")):
-        nhan_phu += '<div style="margin-top:6px; font-size:11px; color:#D97706;">🟠 Chế độ gợi ý dự phòng (offline)</div>'
+        extra_html += '<div style="margin-top:6px; font-size:11px; color:#D97706;">🟠 Offline fallback hint mode</div>'
 
     if nlp:
-        the = [f"NLP: {get_intent_label(nlp['intent'])}"]
+        tags = [f"NLP: {get_intent_label(nlp['intent'])}"]
         if nlp.get("extractedNumbers"):
-            the.append("Số: " + ", ".join(str(x) for x in nlp["extractedNumbers"]))
+            tags.append("Numbers: " + ", ".join(str(x) for x in nlp["extractedNumbers"]))
         if nlp.get("isPromptInjection"):
-            the.append("Phát hiện bẫy")
+            tags.append("Prompt trap detected")
         if nlp.get("leakBlocked"):
-            the.append("🛡️ Guardrail: Đã chặn lộ đáp án")
+            tags.append("🛡️ Guardrail: Answer leak blocked")
 
-        cac_pill = "".join(
+        pills = "".join(
             f'<span style="display:inline-block; background:#EEF2FF; color:#4338CA; '
             f'padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; margin:4px 4px 0 0;">'
-            f'{html.escape(t)}</span>'
-            for t in the
+            f'{html.escape(tag)}</span>'
+            for tag in tags
         )
-        nhan_phu += f'<div style="margin-top:4px;">{cac_pill}</div>'
+        extra_html += f'<div style="margin-top:4px;">{pills}</div>'
 
-    ve_html(f"""
+    render_html(f"""
     <div style="display:flex; justify-content:flex-start; align-items:flex-start; gap:8px; margin:8px 0;">
         <div style="width:32px; height:32px; border-radius:50%; background:#EEF2FF; border:1px solid #C7D2FE;
                     display:flex; align-items:center; justify-content:center; flex-shrink:0; font-size:16px;">
@@ -206,18 +231,18 @@ def ve_bong_bong_chat(msg):
         <div style="max-width:82%; background:#FFFFFF; color:#1E293B; border:1px solid #E2E8F0;
                     padding:10px 14px; border-radius:16px 16px 16px 4px;
                     font-size:14px; line-height:1.5; box-shadow:0 1px 3px rgba(15,23,42,0.05);">
-            <div>{noi_dung}</div>
-            {nhan_phu}
+            <div>{safe_text}</div>
+            {extra_html}
         </div>
     </div>
     """)
 
 
-def ve_navbar():
-    """Thanh menu trên cùng với logo rô-bốt từ bản MathDuo AI gốc."""
+def render_navbar():
+    """Top navigation bar with the MathDuo AI robot logo."""
     col1, col2, col3 = st.columns([6, 2, 2])
     with col1:
-        ve_html(f"""
+        render_html(f"""
         <div style="display:flex; align-items:center; gap:10px; padding:4px 0;">
             {LOGO_ROBOT_SVG}
             <span style="font-size:24px; font-weight:900; color:#0F172A; letter-spacing:-0.5px;">
@@ -226,7 +251,7 @@ def ve_navbar():
         </div>
         """)
     with col2:
-        if st.button("🏠 Trang chủ", use_container_width=True, type="primary" if st.session_state.page == "home" else "secondary"):
+        if st.button("🏠 Home", use_container_width=True, type="primary" if st.session_state.page == "home" else "secondary"):
             st.session_state.page = "home"
             st.rerun()
     with col3:
@@ -236,23 +261,22 @@ def ve_navbar():
     st.divider()
 
 
-# MÀN HÌNH 1: TRANG CHỦ
-def ve_trang_chu():
-    # Banner tím xanh kèm chú rô-bốt SpaceTutor
-    ve_html(f"""
+# SCREEN 1: HOME
+def render_home_page():
+    render_html(f"""
     <div style="background:linear-gradient(135deg, #4338CA 0%, #4F46E5 50%, #7C3AED 100%);
                 color:#FFFFFF; padding:24px 32px; border-radius:26px; margin-bottom:24px;
                 display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;
                 box-shadow:0 10px 25px rgba(79,70,229,0.22);">
         <div style="flex:1; min-width:260px;">
             <div style="font-size:13px; font-weight:800; letter-spacing:1.2px; color:#E0E7FF;">
-                🎓 TOÁN TIỂU HỌC
+                🎓 ELEMENTARY MATH · GRADES 1-5
             </div>
             <div style="font-size:40px; font-weight:900; line-height:1.15; margin:8px 0;">
-                Học Toán <span style="color:#FDE68A;">thật vui!</span>
+                Math Made <span style="color:#FDE68A;">Fun!</span>
             </div>
             <div style="font-size:15px; line-height:1.6; color:#EEF2FF; max-width:440px;">
-                Chọn chủ đề em thích và thử sức nhé! Khi gặp bài khó, gia sư AI sẽ gợi ý từng bước cho em.
+                Pick a topic to start practicing. Stuck on a problem? Ask your AI tutor for a hint anytime.
             </div>
         </div>
         <div style="display:flex; justify-content:center; flex-shrink:0;">
@@ -261,250 +285,294 @@ def ve_trang_chu():
     </div>
     """)
 
-    col_trai, col_phai = st.columns([3, 2])
-    with col_trai:
-        st.subheader("🧩 Chọn chủ đề")
-    with col_phai:
-        cac_muc = ["easy", "medium", "hard"]
-        muc_hien_tai = st.session_state.difficulty if st.session_state.difficulty in cac_muc else "easy"
-        muc_chon = st.radio(
-            "Mức độ luyện tập",
-            options=cac_muc,
+    col_left, col_right = st.columns([3, 2])
+    with col_left:
+        st.subheader("🧩 Choose a Topic")
+    with col_right:
+        levels = ["easy", "medium", "hard"]
+        current_level = st.session_state.difficulty if st.session_state.difficulty in levels else "easy"
+        selected_level = st.radio(
+            "Practice Difficulty",
+            options=levels,
             format_func=lambda x: DIFFICULTY_LABELS[x],
             horizontal=True,
-            index=cac_muc.index(muc_hien_tai),
+            index=levels.index(current_level),
         )
-        st.session_state.difficulty = muc_chon
+        st.session_state.difficulty = selected_level
 
     cols = st.columns(len(MATH_TOPICS))
-    for col, chu_de in zip(cols, MATH_TOPICS):
-        mau = MAU_CHU_DE[chu_de["id"]]
+    for col, topic_info in zip(cols, MATH_TOPICS):
+        color = TOPIC_COLORS[topic_info["id"]]
         with col:
             with st.container(border=True):
-                ve_html(f"""
-                <div style="background:{mau['nen']}; border-radius:14px; height:96px; margin-bottom:12px;
+                render_html(f"""
+                <div style="background:{color['bg']}; border-radius:14px; height:96px; margin-bottom:12px;
                             display:flex; align-items:center; justify-content:center;">
-                    <div style="width:54px; height:54px; border-radius:16px; background:{mau['dam']};
+                    <div style="width:54px; height:54px; border-radius:16px; background:{color['solid']};
                                 color:#FFFFFF; font-size:28px; font-weight:900;
                                 display:flex; align-items:center; justify-content:center;
                                 transform:rotate(-5deg); box-shadow:0 4px 0 rgba(0,0,0,0.14);">
-                        {mau['ky_hieu']}
+                        {color['symbol']}
                     </div>
                 </div>
                 <div style="font-size:18px; font-weight:800; color:#0F172A; margin-bottom:4px;">
-                    {chu_de['name']}
+                    {topic_info['name']}
                 </div>
                 <div style="font-size:13px; color:#475569; min-height:58px; line-height:1.45; margin-bottom:10px;">
-                    {chu_de['shortDesc']}
+                    {topic_info['shortDesc']}
                 </div>
                 """)
-                if st.button("Luyện tập →", key=f"go-{chu_de['id']}", use_container_width=True, type="primary"):
-                    bat_dau_luyen_tap(chu_de["id"], muc_chon)
+                if st.button("Practice →", key=f"go-{topic_info['id']}", use_container_width=True, type="primary"):
+                    start_practice(topic_info["id"], selected_level)
                     st.session_state.page = "practice"
                     st.rerun()
 
+    # Mixed Review card combining +, -, x, ÷ and Word Problems
+    st.write("")
+    with st.container(border=True):
+        c_info, c_btn = st.columns([4, 1.4], vertical_alignment="center")
+        with c_info:
+            render_html("""
+            <div style="display:flex; align-items:center; gap:16px; padding:4px 0;">
+                <div style="width:58px; height:58px; border-radius:16px;
+                            background:linear-gradient(135deg, #6366F1, #EC4899);
+                            color:#FFFFFF; font-size:28px; flex-shrink:0;
+                            display:flex; align-items:center; justify-content:center;
+                            box-shadow:0 4px 10px rgba(99,102,241,0.25);">
+                    🎯
+                </div>
+                <div>
+                    <div style="font-size:19px; font-weight:900; color:#0F172A;">
+                        Mixed Review (All 5 Skills)
+                    </div>
+                    <div style="font-size:14px; color:#475569; margin-top:2px;">
+                        Challenge yourself with a shuffled mix of <strong>Addition (+), Subtraction (−), Multiplication (x), Division (÷), and Word Problems</strong>!
+                    </div>
+                </div>
+            </div>
+            """)
+        with c_btn:
+            if st.button("Start Mixed Review →", key="go-mixed", use_container_width=True, type="primary"):
+                start_practice("mixed", selected_level)
+                st.session_state.page = "practice"
+                st.rerun()
 
-# MÀN HÌNH TỔNG KẾT ĐIỂM (sau khi làm xong hết câu)
-def ve_tong_ket(topic, tong_cau, so_dung):
-    so_sai = tong_cau - so_dung
-    phan_tram = round((so_dung / tong_cau) * 100) if tong_cau > 0 else 0
-    mau = MAU_CHU_DE.get(topic, MAU_CHU_DE["addition"])
 
-    if phan_tram >= 90:
-        sao, tieu_de, loi_nhan = 3, "Xuất sắc!", "Em làm bài rất chính xác và nắm chắc kiến thức rồi đấy!"
-    elif phan_tram >= 70:
-        sao, tieu_de, loi_nhan = 2, "Làm tốt lắm!", "Em đã hiểu bài khá vững, cố thêm một chút nữa nhé!"
-    elif phan_tram >= 50:
-        sao, tieu_de, loi_nhan = 1, "Cố gắng tốt!", "Em đã đi đúng hướng rồi, hãy luyện thêm cho chắc hơn nhé!"
+# RESULT SUMMARY SCREEN
+def render_summary(topic, total_questions, correct_count):
+    wrong_count = total_questions - correct_count
+    percent = round((correct_count / total_questions) * 100) if total_questions > 0 else 0
+    color = TOPIC_COLORS.get(topic, TOPIC_COLORS["addition"])
+
+    if percent >= 90:
+        stars, title, message = 3, "Outstanding!", "You solved these with amazing accuracy and really mastered this set!"
+    elif percent >= 70:
+        stars, title, message = 2, "Great Job!", "You have a strong grasp of the math. Keep practicing to reach 100%!"
+    elif percent >= 50:
+        stars, title, message = 1, "Good Effort!", "You are on the right track! Try one more round to get even sharper."
     else:
-        sao, tieu_de, loi_nhan = 0, "Đừng nản nhé!", "Thử làm lại và hỏi thêm gia sư AI ở bên cạnh nhé!"
+        stars, title, message = 0, "Keep Going!", "Don't give up! Try again and ask the AI tutor for step-by-step hints."
 
-    if phan_tram >= 90 and not st.session_state.da_ban_bong_bay:
+    if percent >= 90 and not st.session_state.balloons_shown:
         st.balloons()
-        st.session_state.da_ban_bong_bay = True
+        st.session_state.balloons_shown = True
 
     with st.container(border=True):
-        ve_html(f"""
+        render_html(f"""
         <div style="text-align:center; padding:8px 0 12px 0;">
-            <span style="display:inline-block; background:{mau['nen']}; color:{mau['chu']};
+            <span style="display:inline-block; background:{color['bg']}; color:{color['text']};
                          padding:4px 14px; border-radius:999px; font-size:13px; font-weight:700;">
-                {TOPIC_LABELS.get(topic, topic)}
+                {get_topic_display_name(topic)}
             </span>
-            <div style="font-size:30px; font-weight:900; color:#0F172A; margin-top:8px;">🏆 {tieu_de}</div>
-            <div style="font-size:15px; color:#475569; margin:6px 0 10px 0;">{loi_nhan}</div>
-            <div style="font-size:28px;">{'⭐' * sao}{'☆' * (3 - sao)} <strong style="color:#4F46E5;">{phan_tram}%</strong></div>
+            <div style="font-size:30px; font-weight:900; color:#0F172A; margin-top:8px;">🏆 {title}</div>
+            <div style="font-size:15px; color:#475569; margin:6px 0 10px 0;">{message}</div>
+            <div style="font-size:28px;">{'⭐' * stars}{'☆' * (3 - stars)} <strong style="color:#4F46E5;">{percent}%</strong></div>
         </div>
         """)
 
         c1, c2, c3 = st.columns(3)
-        c1.metric("✅ Đúng", so_dung)
-        c2.metric("❌ Sai", so_sai)
-        c3.metric("📝 Tổng câu", tong_cau)
+        c1.metric("✅ Correct", correct_count)
+        c2.metric("❌ Incorrect", wrong_count)
+        c3.metric("📝 Total", total_questions)
 
         st.write("")
         b1, b2, b3 = st.columns(3)
-        if b1.button("🔁 Làm lại", use_container_width=True, type="primary"):
-            bat_dau_luyen_tap(topic, st.session_state.difficulty, st.session_state.grade)
+        if b1.button("🔁 Try Again", use_container_width=True, type="primary"):
+            start_practice(topic, st.session_state.difficulty, st.session_state.grade)
             st.rerun()
-        if b2.button("📊 Xem Dashboard", use_container_width=True):
+        if b2.button("📊 View Dashboard", use_container_width=True):
             st.session_state.page = "dashboard"
             st.rerun()
-        if b3.button("🏠 Về trang chủ", use_container_width=True):
+        if b3.button("🏠 Back to Home", use_container_width=True):
             st.session_state.page = "home"
             st.rerun()
 
 
-def bat_dau_gui_tin_nhan(noi_dung):
-    """Bước 1: Hiện ngay tin nhắn học sinh lên khung chat rồi bật cờ chờ AI trả lời."""
-    if not noi_dung.strip():
+def send_student_message(text):
+    """Step 1: Show the student's message immediately, then flag AI to reply on the next run."""
+    if not text.strip():
         return
-    st.session_state.chat_messages.append({"role": "user", "text": noi_dung.strip()})
-    st.session_state.cho_ai_tra_loi = True
+    st.session_state.chat_messages.append({"role": "user", "text": text.strip()})
+    st.session_state.waiting_for_ai = True
     st.rerun()
 
 
-# MÀN HÌNH 2: LUYỆN TẬP + CHAT AI
-def ve_trang_luyen_tap():
+# SCREEN 2: PRACTICE + SOCRATIC AI TUTOR
+def render_practice_page():
     topic = st.session_state.topic
     difficulty = st.session_state.difficulty
     grade = st.session_state.grade
-    ten_chu_de = TOPIC_LABELS.get(topic, topic)
-    mau = MAU_CHU_DE.get(topic, MAU_CHU_DE["addition"])
+    topic_name = get_topic_display_name(topic)
+    color = TOPIC_COLORS.get(topic, TOPIC_COLORS["addition"])
 
-    ds_cau = [
-        q for q in ALL_QUESTIONS
-        if q["topic"] == topic
-        and (difficulty == "all" or q["difficulty"] == difficulty)
-        and (grade == "all" or q["grade"] == grade)
-    ]
+    # Look up questions in the locked session order (so Mixed Review does not reshuffle on every click)
+    question_map = {q["id"]: q for q in ALL_QUESTIONS}
+    if not st.session_state.question_ids:
+        questions = build_question_list(topic, difficulty, grade)
+        st.session_state.question_ids = [q["id"] for q in questions]
+    else:
+        questions = [question_map[qid] for qid in st.session_state.question_ids if qid in question_map]
 
-    col_trai, col_lop, col_phai = st.columns([3, 1.3, 2])
-    with col_trai:
-        ve_html(f"""
+    col_left, col_grade, col_right = st.columns([3, 1.3, 2])
+    with col_left:
+        render_html(f"""
         <div style="display:flex; align-items:center; gap:10px;">
-            <span style="width:40px; height:40px; border-radius:12px; background:{mau['dam']}; color:#FFFFFF;
+            <span style="width:40px; height:40px; border-radius:12px; background:{color['solid']}; color:#FFFFFF;
                          font-size:20px; font-weight:900; display:inline-flex; align-items:center; justify-content:center;">
-                {mau['ky_hieu']}
+                {color['symbol']}
             </span>
             <div>
-                <div style="font-size:24px; font-weight:900; color:#0F172A; line-height:1.1;">{ten_chu_de}</div>
-                <div style="font-size:13px; color:#475569;">Đã đúng: <strong style="color:#059669;">{st.session_state.correct_count}</strong> / {len(ds_cau)} câu</div>
+                <div style="font-size:24px; font-weight:900; color:#0F172A; line-height:1.1;">{topic_name}</div>
+                <div style="font-size:13px; color:#475569;">Score: <strong style="color:#059669;">{st.session_state.correct_count}</strong> / {len(questions)} correct</div>
             </div>
         </div>
         """)
-    with col_lop:
-        cac_lop = ["all", 1, 2, 3, 4, 5]
-        lop_moi = st.selectbox(
-            "Khối lớp",
-            options=cac_lop,
-            format_func=lambda x: "Tất cả lớp" if x == "all" else f"Lớp {x}",
-            index=cac_lop.index(grade if grade in cac_lop else "all"),
+    with col_grade:
+        grade_options = ["all", 1, 2, 3, 4, 5]
+        new_grade = st.selectbox(
+            "Grade",
+            options=grade_options,
+            format_func=lambda x: "All Grades" if x == "all" else f"Grade {x}",
+            index=grade_options.index(grade if grade in grade_options else "all"),
         )
-        if lop_moi != grade:
-            bat_dau_luyen_tap(topic, difficulty, lop_moi)
+        if new_grade != grade:
+            start_practice(topic, difficulty, new_grade)
             st.rerun()
-    with col_phai:
-        cac_bo_loc = ["all", "easy", "medium", "hard"]
-        nhan_bo_loc = {"all": "Tất cả", **DIFFICULTY_LABELS}
-        loc_moi = st.radio(
-            "Bộ lọc độ khó",
-            options=cac_bo_loc,
-            format_func=lambda x: nhan_bo_loc[x],
+    with col_right:
+        diff_options = ["all", "easy", "medium", "hard"]
+        diff_labels = {"all": "All", **DIFFICULTY_LABELS}
+        new_diff = st.radio(
+            "Difficulty Filter",
+            options=diff_options,
+            format_func=lambda x: diff_labels[x],
             horizontal=True,
-            index=cac_bo_loc.index(difficulty if difficulty in cac_bo_loc else "all"),
+            index=diff_options.index(difficulty if difficulty in diff_options else "all"),
         )
-        if loc_moi != difficulty:
-            bat_dau_luyen_tap(topic, loc_moi, grade)
+        if new_diff != difficulty:
+            start_practice(topic, new_diff, grade)
             st.rerun()
 
-    if not ds_cau:
-        st.warning("Chưa có câu hỏi nào cho bộ lọc này.")
+    if not questions:
+        st.warning("No questions match this Grade and Difficulty filter. Try selecting 'All'.")
         return
 
-    da_lam = len(ds_cau) if st.session_state.is_finished else st.session_state.index + (1 if st.session_state.selected_answer else 0)
-    st.progress(min(1.0, da_lam / len(ds_cau)))
+    completed = len(questions) if st.session_state.is_finished else st.session_state.index + (1 if st.session_state.selected_answer else 0)
+    st.progress(min(1.0, completed / len(questions)))
 
     if st.session_state.is_finished:
-        ve_tong_ket(topic, len(ds_cau), st.session_state.correct_count)
+        render_summary(topic, len(questions), st.session_state.correct_count)
         return
 
-    cau_hien_tai = ds_cau[st.session_state.index]
+    current_q = questions[st.session_state.index]
+    real_topic = current_q["topic"]
+    real_topic_color = TOPIC_COLORS[real_topic]
+    real_topic_name = TOPIC_LABELS[real_topic]
 
-    if st.session_state.chat_qid != cau_hien_tai["id"]:
-        st.session_state.chat_qid = cau_hien_tai["id"]
-        st.session_state.chat_messages = [tao_loi_chao(format_plain_math(cau_hien_tai["question"]))]
-        st.session_state.cho_ai_tra_loi = False
+    if st.session_state.chat_qid != current_q["id"]:
+        st.session_state.chat_qid = current_q["id"]
+        st.session_state.chat_messages = [create_greeting(format_plain_math(current_q["question"]))]
+        st.session_state.waiting_for_ai = False
 
     col_quiz, col_chat = st.columns([7, 5], gap="large")
 
     with col_quiz:
         with st.container(border=True):
-            mau_dk = MAU_DO_KHO[cau_hien_tai["difficulty"]]
-            ve_html(f"""
+            diff_color = DIFFICULTY_COLORS[current_q["difficulty"]]
+            topic_badge = ""
+            if topic == "mixed":
+                topic_badge = (
+                    f'<span style="background:{real_topic_color["bg"]}; color:{real_topic_color["text"]}; '
+                    f'padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">'
+                    f'{real_topic_color["symbol"]} {real_topic_name}</span>'
+                )
+
+            render_html(f"""
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
                 <span style="background:#EEF2FF; color:#4338CA; padding:4px 12px; border-radius:999px; font-size:13px; font-weight:700;">
-                    Câu {st.session_state.index + 1} / {len(ds_cau)}
+                    Question {st.session_state.index + 1} / {len(questions)}
                 </span>
-                <div style="display:flex; gap:6px;">
+                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                    {topic_badge}
                     <span style="background:#E0F2FE; color:#0369A1; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
-                        Lớp {cau_hien_tai['grade']}
+                        Grade {current_q['grade']}
                     </span>
-                    <span style="background:{mau_dk['nen']}; color:{mau_dk['chu']}; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
-                        Mức độ: {DIFFICULTY_LABELS[cau_hien_tai['difficulty']]}
+                    <span style="background:{diff_color['bg']}; color:{diff_color['text']}; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700;">
+                        {DIFFICULTY_LABELS[current_q['difficulty']]}
                     </span>
                 </div>
             </div>
             """)
 
-            st.markdown(f"#### {cau_hien_tai['question']}")
+            st.markdown(f"#### {current_q['question']}")
 
-            da_chon = st.session_state.selected_answer is not None
-            cot_dap_an = st.columns(2)
+            answered = st.session_state.selected_answer is not None
+            option_cols = st.columns(2)
 
-            for i, lua_chon in enumerate(cau_hien_tai["options"]):
-                nhan_hien_thi = f"{NHAN_DAP_AN[i]}. {format_plain_math(lua_chon)}"
-                with cot_dap_an[i % 2]:
-                    if not da_chon:
+            for i, option in enumerate(current_q["options"]):
+                label = f"{OPTION_LABELS[i]}. {format_plain_math(option)}"
+                with option_cols[i % 2]:
+                    if not answered:
                         if st.button(
-                            nhan_hien_thi,
-                            key=f"opt-{cau_hien_tai['id']}-{i}",
+                            label,
+                            key=f"opt-{current_q['id']}-{i}",
                             use_container_width=True,
                         ):
-                            la_dung = (lua_chon == cau_hien_tai["correctAnswer"])
-                            st.session_state.selected_answer = lua_chon
-                            if la_dung:
+                            is_correct = (option == current_q["correctAnswer"])
+                            st.session_state.selected_answer = option
+                            if is_correct:
                                 st.session_state.correct_count += 1
-                            save_attempt(cau_hien_tai["id"], topic, la_dung)
+                            # Always record under the question's real skill topic for accurate Dashboard stats
+                            save_attempt(current_q["id"], real_topic, is_correct)
                             st.rerun()
                     else:
-                        # Đã chọn đáp án: tô xanh câu đúng, tô đỏ câu chọn sai, các câu khác làm mờ
-                        if lua_chon == cau_hien_tai["correctAnswer"]:
-                            nen, vien, chu, bieu_tuong = "#DCFCE7", "#10B981", "#065F46", "✅"
-                        elif lua_chon == st.session_state.selected_answer:
-                            nen, vien, chu, bieu_tuong = "#FFE4E6", "#F43F5E", "#9F1239", "❌"
+                        # Highlight correct option green, wrong selected option red, others dimmed
+                        if option == current_q["correctAnswer"]:
+                            bg, border, text_col, icon = "#DCFCE7", "#10B981", "#065F46", "✅"
+                        elif option == st.session_state.selected_answer:
+                            bg, border, text_col, icon = "#FFE4E6", "#F43F5E", "#9F1239", "❌"
                         else:
-                            nen, vien, chu, bieu_tuong = "#F8FAFC", "#E2E8F0", "#94A3B8", ""
+                            bg, border, text_col, icon = "#F8FAFC", "#E2E8F0", "#94A3B8", ""
 
-                        ve_html(f"""
-                        <div style="background:{nen}; border:2px solid {vien}; color:{chu};
+                        render_html(f"""
+                        <div style="background:{bg}; border:2px solid {border}; color:{text_col};
                                     border-radius:10px; padding:9px 14px; margin-bottom:12px;
                                     font-size:14px; font-weight:700;
                                     display:flex; justify-content:space-between; align-items:center;">
-                            <span>{html.escape(nhan_hien_thi)}</span>
-                            <span>{bieu_tuong}</span>
+                            <span>{html.escape(label)}</span>
+                            <span>{icon}</span>
                         </div>
                         """)
 
-            if da_chon:
-                if st.session_state.selected_answer == cau_hien_tai["correctAnswer"]:
-                    st.success("🎉 Chính xác! Em làm giỏi lắm!")
+            if answered:
+                if st.session_state.selected_answer == current_q["correctAnswer"]:
+                    st.success("🎉 Correct! Awesome job!")
                 else:
-                    st.error(f"Chưa đúng rồi! Đáp án đúng là: **{cau_hien_tai['correctAnswer']}**")
-                st.info(f"**Lời giải:** {cau_hien_tai['explanation']}")
+                    st.error(f"Not quite! The correct answer is: **{current_q['correctAnswer']}**")
+                st.info(f"**Explanation:** {current_q['explanation']}")
 
-                la_cau_cuoi = (st.session_state.index + 1 >= len(ds_cau))
-                if st.button("Xem kết quả tổng kết →" if la_cau_cuoi else "Câu tiếp theo →", type="primary", use_container_width=True):
-                    if la_cau_cuoi:
+                is_last = (st.session_state.index + 1 >= len(questions))
+                if st.button("View Results →" if is_last else "Next Question →", type="primary", use_container_width=True):
+                    if is_last:
                         st.session_state.is_finished = True
                     else:
                         st.session_state.index += 1
@@ -513,8 +581,8 @@ def ve_trang_luyen_tap():
 
     with col_chat:
         with st.container(border=True):
-            # Thanh tiêu đề xanh tươi cho khung chat Gia sư AI
-            ve_html(f"""
+            subtitle = f"Mixed Review · {real_topic_name}" if topic == "mixed" else f"Topic: {real_topic_name}"
+            render_html(f"""
             <div style="background:linear-gradient(135deg, #0EA5E9, #2563EB); color:#FFFFFF;
                         padding:12px 16px; border-radius:14px; margin-bottom:10px;
                         display:flex; align-items:center; justify-content:space-between; gap:10px;">
@@ -522,27 +590,27 @@ def ve_trang_luyen_tap():
                     <div style="width:36px; height:36px; border-radius:50%; background:rgba(255,255,255,0.22);
                                 display:flex; align-items:center; justify-content:center; font-size:18px;">🤖</div>
                     <div>
-                        <div style="font-size:15px; font-weight:800; line-height:1.2;">Gia Sư AI Gợi Mở (Socratic)</div>
-                        <div style="font-size:12px; opacity:0.9;">Chủ đề: {ten_chu_de} · Không lộ đáp án</div>
+                        <div style="font-size:15px; font-weight:800; line-height:1.2;">Socratic AI Math Tutor</div>
+                        <div style="font-size:12px; opacity:0.9;">{subtitle} · Hints only</div>
                     </div>
                 </div>
                 <span style="background:rgba(255,255,255,0.22); padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700;">
-                    Trực tuyến
+                    Online
                 </span>
             </div>
             """)
 
-            khung_chat = st.container(height=350)
-            with khung_chat:
+            chat_box = st.container(height=350)
+            with chat_box:
                 for msg in st.session_state.chat_messages:
-                    ve_bong_bong_chat(msg)
+                    render_chat_bubble(msg)
 
-                if st.session_state.cho_ai_tra_loi:
-                    with st.spinner("🤖 Gia sư AI đang suy nghĩ gợi ý cho em..."):
-                        ket_qua = ask_ai_tutor(
-                            question_id=cau_hien_tai["id"],
-                            question=format_plain_math(cau_hien_tai["question"]),
-                            hints=[format_plain_math(h) for h in cau_hien_tai["hints"]],
+                if st.session_state.waiting_for_ai:
+                    with st.spinner("🤖 Your AI tutor is thinking of a helpful hint..."):
+                        result = ask_ai_tutor(
+                            question_id=current_q["id"],
+                            question=format_plain_math(current_q["question"]),
+                            hints=[format_plain_math(h) for h in current_q["hints"]],
                             student_answer=(
                                 format_plain_math(st.session_state.selected_answer)
                                 if st.session_state.selected_answer
@@ -552,120 +620,119 @@ def ve_trang_luyen_tap():
                         )
                     st.session_state.chat_messages.append({
                         "role": "assistant",
-                        "text": ket_qua["reply"],
-                        "isFallback": ket_qua["isFallback"],
-                        "nlp": ket_qua["nlp"],
+                        "text": result["reply"],
+                        "isFallback": result["isFallback"],
+                        "nlp": result["nlp"],
                     })
-                    st.session_state.cho_ai_tra_loi = False
+                    st.session_state.waiting_for_ai = False
                     st.rerun()
 
-            cot_nhanh = st.columns(len(GOI_Y_NHANH))
-            for i, cau_mau in enumerate(GOI_Y_NHANH):
-                if cot_nhanh[i].button(
-                    cau_mau,
-                    key=f"q-{cau_hien_tai['id']}-{i}",
-                    disabled=st.session_state.cho_ai_tra_loi,
+            quick_cols = st.columns(len(QUICK_PROMPTS))
+            for i, prompt_text in enumerate(QUICK_PROMPTS):
+                if quick_cols[i].button(
+                    prompt_text,
+                    key=f"q-{current_q['id']}-{i}",
+                    disabled=st.session_state.waiting_for_ai,
                     use_container_width=True,
                 ):
-                    bat_dau_gui_tin_nhan(cau_mau)
+                    send_student_message(prompt_text)
 
-            cau_nhap = st.chat_input("Nhập câu hỏi của em...", disabled=st.session_state.cho_ai_tra_loi)
-            if cau_nhap:
-                bat_dau_gui_tin_nhan(cau_nhap)
+            user_input = st.chat_input("Ask your AI tutor a question...", disabled=st.session_state.waiting_for_ai)
+            if user_input:
+                send_student_message(user_input)
 
 
-# MÀN HÌNH 3: DASHBOARD
-def ve_dashboard():
+# SCREEN 3: DASHBOARD
+def render_dashboard_page():
     col1, col2, col3 = st.columns([5, 2, 2])
     with col1:
-        st.subheader("📊 Dashboard Quản Lý Tiến Độ")
-        st.caption("Theo dõi kết quả luyện tập 5 kỹ năng Toán dành cho phụ huynh và giáo viên.")
-    if col2.button("📥 Nạp dữ liệu mẫu", type="primary", use_container_width=True):
+        st.subheader("📊 Learning Progress Dashboard")
+        st.caption("Track practice results across all 5 elementary math skills for parents and teachers.")
+    if col2.button("📥 Load Sample Data", type="primary", use_container_width=True):
         seed_demo_progress()
         st.rerun()
-    if col3.button("🗑️ Xóa dữ liệu", use_container_width=True):
+    if col3.button("🗑️ Clear Data", use_container_width=True):
         clear_progress()
         st.rerun()
 
     records = get_progress()
-    thong_ke = get_topic_stats(records)
+    stats = get_topic_stats(records)
 
-    tong = len(records)
-    dung = sum(1 for r in records if r.get("isCorrect"))
-    sai = tong - dung
-    ty_le = round((dung / tong) * 100) if tong > 0 else 0
+    total = len(records)
+    correct = sum(1 for r in records if r.get("isCorrect"))
+    wrong = total - correct
+    accuracy = round((correct / total) * 100) if total > 0 else 0
 
-    # 4 thẻ tổng quan có màu sắc rõ ràng cho phụ huynh dễ nhìn
-    ve_html(f"""
+    render_html(f"""
     <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; margin:12px 0 20px 0;">
         <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-top:4px solid #4F46E5; border-radius:16px; padding:16px;">
-            <div style="font-size:13px; color:#64748B; font-weight:600;">Tổng số câu đã làm</div>
-            <div style="font-size:32px; font-weight:900; color:#0F172A; margin-top:4px;">{tong}</div>
+            <div style="font-size:13px; color:#64748B; font-weight:600;">Total Attempts</div>
+            <div style="font-size:32px; font-weight:900; color:#0F172A; margin-top:4px;">{total}</div>
         </div>
         <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-top:4px solid #10B981; border-radius:16px; padding:16px;">
-            <div style="font-size:13px; color:#64748B; font-weight:600;">Số câu đúng</div>
-            <div style="font-size:32px; font-weight:900; color:#059669; margin-top:4px;">{dung}</div>
+            <div style="font-size:13px; color:#64748B; font-weight:600;">Correct Answers</div>
+            <div style="font-size:32px; font-weight:900; color:#059669; margin-top:4px;">{correct}</div>
         </div>
         <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-top:4px solid #F43F5E; border-radius:16px; padding:16px;">
-            <div style="font-size:13px; color:#64748B; font-weight:600;">Số câu sai</div>
-            <div style="font-size:32px; font-weight:900; color:#E11D48; margin-top:4px;">{sai}</div>
+            <div style="font-size:13px; color:#64748B; font-weight:600;">Incorrect Answers</div>
+            <div style="font-size:32px; font-weight:900; color:#E11D48; margin-top:4px;">{wrong}</div>
         </div>
         <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-top:4px solid #0EA5E9; border-radius:16px; padding:16px;">
-            <div style="font-size:13px; color:#64748B; font-weight:600;">Tỷ lệ chính xác</div>
-            <div style="font-size:32px; font-weight:900; color:#0284C7; margin-top:4px;">{ty_le}%</div>
+            <div style="font-size:13px; color:#64748B; font-weight:600;">Overall Accuracy</div>
+            <div style="font-size:32px; font-weight:900; color:#0284C7; margin-top:4px;">{accuracy}%</div>
         </div>
     </div>
     """)
 
     with st.container(border=True):
-        st.markdown("#### 🎯 Tiến độ theo 5 kỹ năng Toán")
-        for s in thong_ke:
-            so_sai = s["total"] - s["correct"]
-            mau = MAU_CHU_DE[s["topic"]]
-            ve_html(f"""
+        st.markdown("#### 🎯 Progress by Math Skill")
+        for s in stats:
+            wrong_s = s["total"] - s["correct"]
+            color = TOPIC_COLORS[s["topic"]]
+            render_html(f"""
             <div style="margin:12px 0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:14px;">
-                    <span style="background:{mau['nen']}; color:{mau['chu']}; padding:3px 12px; border-radius:999px; font-weight:700;">
-                        {mau['ky_hieu']} {s['name']}
+                    <span style="background:{color['bg']}; color:{color['text']}; padding:3px 12px; border-radius:999px; font-weight:700;">
+                        {color['symbol']} {s['name']}
                     </span>
                     <span style="color:#475569;">
-                        Đúng <strong style="color:#059669;">{s['correct']}</strong> / Sai <strong style="color:#E11D48;">{so_sai}</strong>
+                        Correct <strong style="color:#059669;">{s['correct']}</strong> / Incorrect <strong style="color:#E11D48;">{wrong_s}</strong>
                         &nbsp;·&nbsp; <strong style="color:#0F172A;">{s['accuracy']}%</strong>
                     </span>
                 </div>
                 <div style="width:100%; height:12px; background:#F1F5F9; border-radius:999px; overflow:hidden;">
-                    <div style="width:{s['accuracy']}%; height:100%; background:{mau['dam']}; border-radius:999px;"></div>
+                    <div style="width:{s['accuracy']}%; height:100%; background:{color['solid']}; border-radius:999px;"></div>
                 </div>
             </div>
             """)
 
     with st.container(border=True):
-        st.markdown("#### 🕒 Lịch sử làm bài gần đây")
-        lich_su_moi = sorted(records, key=lambda r: r.get("timestamp", 0), reverse=True)
-        if not lich_su_moi:
-            st.info("Chưa có dữ liệu làm bài. Bấm **Nạp dữ liệu mẫu** hoặc quay lại **Trang chủ** để luyện tập.")
+        st.markdown("#### 🕒 Recent Practice History")
+        recent_records = sorted(records, key=lambda r: r.get("timestamp", 0), reverse=True)
+        if not recent_records:
+            st.info("No practice data yet. Click **Load Sample Data** or return **Home** to start practicing.")
         else:
-            bang = []
-            for item in lich_su_moi:
-                thoi_gian = datetime.fromtimestamp(item["timestamp"] / 1000).strftime("%H:%M:%S %d/%m/%Y")
-                bang.append({
-                    "Mã câu hỏi": item["questionId"],
-                    "Chủ đề": TOPIC_LABELS.get(item["topic"], item["topic"]),
-                    "Kết quả": "✅ Đúng" if item["isCorrect"] else "❌ Sai",
-                    "Thời gian": thoi_gian,
+            table_rows = []
+            for item in recent_records:
+                formatted_time = datetime.fromtimestamp(item["timestamp"] / 1000).strftime("%Y-%m-%d %H:%M:%S")
+                table_rows.append({
+                    "Question ID": item["questionId"],
+                    "Topic": TOPIC_LABELS.get(item["topic"], item["topic"]),
+                    "Result": "✅ Correct" if item["isCorrect"] else "❌ Incorrect",
+                    "Timestamp": formatted_time,
                 })
-            st.dataframe(bang, use_container_width=True, hide_index=True)
+            st.dataframe(table_rows, use_container_width=True, hide_index=True)
 
 
-# CHẠY ỨNG DỤNG
-st.set_page_config(page_title="MathDuo AI — Toán Tiểu học", page_icon="🤖", layout="wide")
-ap_dung_nen_vui_tuoi()
-khoi_tao_bien()
-ve_navbar()
+# RUN APP
+st.set_page_config(page_title="MathDuo AI - Elementary Math", page_icon="🤖", layout="wide")
+apply_playful_theme()
+init_state()
+render_navbar()
 
 if st.session_state.page == "practice":
-    ve_trang_luyen_tap()
+    render_practice_page()
 elif st.session_state.page == "dashboard":
-    ve_dashboard()
+    render_dashboard_page()
 else:
-    ve_trang_chu()
+    render_home_page()
